@@ -25,6 +25,19 @@ class Out:
         s.json(name, dict(n=len(d), columns=list(d.columns), data=[[clean(v) for v in d[c].astype(object)] for c in d.columns]))
 def q(sql, **p):
     with engine.connect() as c: return pd.read_sql(text(sql), c, params=p or None)
+def website(db, o):
+    """One small file for the introduction page on vedicsiddhanta.in: only finished results, nothing new is calculated here."""
+    from . import astro as A
+    ov, cy, H, mx, ho = (json.loads((o.root / f"get/{n}.json").read_text()) for n in ("overview", "cycles", "hypotheses", "matrix", "live")); now = m.now(); d0 = now.date() - dt.timedelta(days=1); sky = {b: [] for b in [*A.GRAHAS[:7], "Rahu"]}; ay = []
+    for i in range(12):      # one position a day with its speed; the page works out the moment in between
+        j = A.jd(dt.datetime.combine(d0 + dt.timedelta(days=i), dt.time(), dt.timezone.utc)); ay.append(round(A.ayanamsa(j), 6))
+        for b in sky: sky[b].append([round(v, 6) for v in A.lon(j, b)])
+    F = db.scalars(select(m.SolarFlareEvent).where(m.SolarFlareEvent.letter.in_(["M", "X"])).order_by(m.SolarFlareEvent.peak_time.desc()).limit(5)); X = m.PlanetaryConfiguration
+    C_ = [*db.scalars(select(X).where(X.end >= now - dt.timedelta(days=30), X.end < now).order_by(X.end.desc()).limit(2)), *db.scalars(select(X).where(X.end >= now).order_by(X.start).limit(12))]
+    pick = ["sun_mercury_conj", "sun_venus_conj", "mars_saturn_conj", "sun_jupiter_opp", "helio_align_vej", "solar_ingress", "eclipse_window", "equinox"]; sm = {c["config"] + "|" + c["variable"]: [c["cohens_d"], c["status"]] for c in mx["cells"] if c["window"] == "same" and c["config"] in pick}; rs = [h for h in H if h["role"] == "research"]
+    o.json("get/website.json", dict(generated_at=now.isoformat(timespec="seconds"), latest=ov["latest"], events=ov["events"][:6], cycles=[{k: c[k] for k in ("cycle", "start", "end", "length_years", "elapsed_years", "smoothed_max", "smoothed_max_date", "flares_x_h", "min_dst")} for c in cy["cycles"]], curves={k: v["smoothed"] for k, v in cy["curves"].items() if int(k) >= 22}, monthly=[[c["start"], [round(y, 1) for _, y in cy["curves"][str(c["cycle"])]["monthly"]]] for c in cy["cycles"]],
+        flares=[dict(t=f.peak_time.isoformat(), cls=f.goes_class, region=f.region) for f in F], configurations=[dict(key=c.key, label=c.label, start=c.start.isoformat(), end=c.end.isoformat(), peak=c.peak.isoformat()) for c in C_], sky=dict(first=str(d0), ayanamsa=ay, bodies=sky), matrix=dict(summary=mx["summary"], variables=[v["key"] for v in mx["variables"]], configs=[[c["key"], c["label"]] for c in mx["configs"] if c["key"] in pick], d=sm),
+        hypotheses=dict(total=len(rs), control=next((h["verdict"] for h in H if h["role"] != "research"), None), **{v: sum(h["verdict"] == v for h in rs) for v in ("supported", "suggestive", "not_supported", "insufficient")}), live={k: (ho.get(k) or {}).get("data") for k in ("cmes",)} | dict(kp=((ho.get("kp") or {}).get("data") or [])[-56:], eisn=((ho.get("eisn") or {}).get("data") or [])[-2:], fetched_at=(ho.get("cmes") or {}).get("fetched_at"))))
 def standard_reports(db, o):
     from .sources import CYCLES
     y = frame.get().index[-1].date(); J = []
@@ -70,7 +83,7 @@ def main(folder):
             for w in S.WINDOWS: E[f"{v}|{w}"] = BR.answer("/lab", json.dumps(dict(method="event", variable=v, config=c, window=w)))["result"]
         o.json(f"standard/{k}.tests.json", E)
     step("tests behind every matrix cell")
-    with Session() as db: standard_reports(db, o)
+    with Session() as db: website(db, o); standard_reports(db, o)
     step("reports")
     for n in SHIP: o.raw(f"py/app/{n}.py.txt", (ROOT / "app" / f"{n}.py").read_bytes())
     o.raw("py/app/config.py.txt", (ROOT / "browser_shim/config.py").read_text().replace("@ENGINE@", ENGINE_VERSION).encode()); o.raw("py/swisseph.py.txt", (ROOT / "browser_shim/swisseph.py").read_bytes())
