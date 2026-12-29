@@ -1,0 +1,19 @@
+/** Real-time readings, fetched by the reader's own browser straight from NOAA and NASA. Mirrors api/app/live.py. A failed feed keeps the last daily copy and says so. */
+import { file } from "./files";
+const thin = (x: any[], n: number) => { const k = Math.max(1, Math.floor(x.length / n)); return x.filter((_, i) => (x.length - 1 - i) % k === 0); }, Z = (t: string) => t + "Z";
+export const PARSE: Record<string, (d: any) => any> = {
+  kp: d => d.map((x: any) => ({ t: Z(x.time_tag), kp: x.Kp, a: x.a_running })), kp_forecast: d => d.filter((x: any) => x.observed !== "observed").map((x: any) => ({ t: Z(x.time_tag), kp: x.kp, state: x.observed })), dst: d => d.map((x: any) => ({ t: Z(x.time_tag), dst: x.dst })),
+  wind: d => { const [h, ...r] = d, i = (k: string) => h.indexOf(k); return thin(r.map((x: any[]) => ({ t: x[i("time_tag")], speed: x[i("speed")], density: x[i("density")], bz: x[i("bz")], by: x[i("by")], bt: x[i("bt")] })), 700); },
+  xray: d => { const o = new Map<string, any>(); for (const x of d) { if (!o.has(x.time_tag)) o.set(x.time_tag, { t: x.time_tag }); o.get(x.time_tag)[x.energy === "0.1-0.8nm" ? "long" : "short"] = x.flux; } return thin([...o.values()], 480); },
+  flares: d => d.map((x: any) => ({ begin: x.begin_time, peak: x.max_time, end: x.end_time, cls: x.max_class, flux: x.max_xrlong, sat: x.satellite })),
+  regions: d => { if (!d.length) return []; const last = d.reduce((m: string, x: any) => x.observed_date > m ? x.observed_date : m, ""), K = ["observed_date", "region", "location", "latitude", "longitude", "area", "spot_class", "mag_class", "number_spots", "c_flare_probability", "m_flare_probability", "x_flare_probability"]; return d.filter((x: any) => x.observed_date === last && x.area).map((x: any) => Object.fromEntries(K.map(k => [k, x[k] ?? null]))); },
+  f107: d => d.filter((x: any) => x.reporting_schedule === "Noon").slice(0, 30).map((x: any) => ({ t: Z(x.time_tag), flux: x.flux })), prediction: d => d.map((x: any) => ({ t: x["time-tag"] + "-01", ssn: x.predicted_ssn, lo: x.low25_ssn, hi: x.high25_ssn, f107: x["predicted_f10.7"] })), scales: d => d, probabilities: d => d.slice(0, 3),
+  alerts: d => d.slice(0, 20).map((x: any) => ({ t: x.issue_datetime, id: x.product_id, text: x.message.slice(0, 1500) }))
+};
+const B = "https://services.swpc.noaa.gov/", URLS: Record<string, string> = { kp: "products/noaa-planetary-k-index.json", kp_forecast: "products/noaa-planetary-k-index-forecast.json", dst: "products/kyoto-dst.json", wind: "products/geospace/propagated-solar-wind.json", xray: "json/goes/primary/xrays-1-day.json", flares: "json/goes/primary/xray-flares-7-day.json", regions: "json/solar_regions.json", f107: "json/f107_cm_flux.json", prediction: "json/solar-cycle/predicted-solar-cycle.json", scales: "products/noaa-scales.json", probabilities: "json/solar_probabilities.json", alerts: "products/alerts.json" };
+let now: any = null, at = 0, busy: Promise<any> | null = null;
+/** First the copy saved with the daily update, then the current readings. */
+export async function live(first?: (d: any) => void) {
+  if (now && Date.now() - at < 3e5) return now; const base = await file("get/live.json").catch(() => ({})); if (first) first(now ?? base);
+  return busy ??= Promise.all(Object.entries(URLS).map(async ([k, u]) => { try { const c = new AbortController(), t = setTimeout(() => c.abort(), 25000); const r = await fetch(B + u, { signal: c.signal }); const d = PARSE[k](await r.json()); clearTimeout(t); return [k, { fetched_at: new Date().toISOString(), ok: true, error: null, data: d }]; } catch { return [k, base[k] ? { ...base[k], ok: false, error: "NOAA could not be reached. The last daily copy is shown." } : { fetched_at: null, ok: false, error: "No reading is available.", data: [] }]; } })).then(e => { now = { ...base, ...Object.fromEntries(e) }; at = Date.now(); busy = null; return now; });
+}
