@@ -32,7 +32,8 @@ jobs:
       - name: Fetch the saved source files
         uses: actions/cache/restore@v6
         with: { path: data/raw, key: raw-never, restore-keys: raw- }
-      - id: pages
+      - id: pages      # gives the address of the version already online; the update itself can run without it
+        continue-on-error: true
         uses: actions/configure-pages@v6
       - name: Update, test and build
         run: bash static/daily.sh
