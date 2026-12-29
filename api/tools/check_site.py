@@ -2,7 +2,7 @@
 python -m tools.check_site <site folder> <cases.json> [screenshot folder]"""
 import asyncio, functools, http.server, json, math, os, sys, threading, time
 from playwright.async_api import async_playwright
-SITE, CASES, SHOTS = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None; BASE = "http://127.0.0.1:8097/any/folder/"
+SITE, CASES, SHOTS = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None; BASE = os.environ.get("BASE", "http://127.0.0.1:8097/any/folder/")
 class H(http.server.SimpleHTTPRequestHandler):
     def log_message(*a): pass
     def translate_path(s, p): return super().translate_path(p.replace("/any/folder/", "/", 1))
@@ -25,7 +25,7 @@ async def main():
     async with async_playwright() as p:
         px = os.environ.get("HTTPS_PROXY"); ex = os.environ.get("CHROME", "/usr/bin/google-chrome"); b = await p.chromium.launch(executable_path=ex if os.path.exists(ex) else None, args=["--no-sandbox"], **({"proxy": dict(server=px, bypass="127.0.0.1")} if px else {}))
         for name, o in {} .items() if os.environ.get("ONLY_CALC") else dict(phone=dict(viewport=dict(width=390, height=844), is_mobile=True, has_touch=True), desk=dict(viewport=dict(width=1440, height=900))).items():
-            c = await b.new_context(**o); pg = await c.new_page(); er = []; pg.on("pageerror", lambda e: er.append(str(e)[:200])); pg.on("response", lambda r: er.append(f"{r.status} {r.url}") if r.status >= 400 and "127.0.0.1" in r.url else None)
+            c = await b.new_context(**o); pg = await c.new_page(); er = []; pg.on("pageerror", lambda e: er.append(str(e)[:200])); pg.on("response", lambda r: er.append(f"{r.status} {r.url}") if r.status >= 400 and r.url.startswith(BASE) else None)
             await pg.goto(BASE)
             for m in M:
                 await pg.evaluate(f"location.hash='{m}'"); await pg.wait_for_timeout(500)

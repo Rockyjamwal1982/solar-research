@@ -6,11 +6,11 @@
 | Slug | solar-cycle-geomagnetic-research |
 | Parent | Research |
 | Template | VS · Full width |
-| Status | Draft until https://research.vedicsiddhanta.in opens, because both buttons lead there |
+| Status | Published 30 December 2026 (page 14902) |
 | AIOSEO title | Solar Cycle & Geomagnetic Research – Sunspots, Storms & Planets \| VedicSiddhanta |
 | AIOSEO description | Research observatory on Solar Cycles 20–25: observed sunspots, solar flares and geomagnetic storms, tested against planetary configurations with rigorous statistics. |
 
-1. Upload the three files in `images/` to `/wp-content/uploads/vedicsiddhanta/`. If Media Library puts them elsewhere, change the three paths in the HTML.
+1. The three pictures are in the Media Library under /wp-content/uploads/2026/12/.
 2. Create the page, open the Text (code) view and paste the HTML file.
 3. Menu: add it under Research. The VS-PR-2026-002 project entry in Research Updates can link to it.
 
